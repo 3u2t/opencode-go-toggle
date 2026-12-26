@@ -1,8 +1,7 @@
 import json
 import os
 import sqlite3
-import tkinter as tk
-from tkinter import messagebox
+import customtkinter as ctk
 
 DB = os.path.expandvars(r"%USERPROFILE%\.local\share\opencode\opencode.db")
 BACKUP = os.path.expandvars(r"%USERPROFILE%\.config\opencode\go-toggle-backup.json")
@@ -10,15 +9,17 @@ BACKUP = os.path.expandvars(r"%USERPROFILE%\.config\opencode\go-toggle-backup.js
 COLS = ["id", "integration_id", "label", "value", "connector_id", "method_id",
         "active", "time_created", "time_updated"]
 
-BG = "#f4f6fb"
-CARD = "#ffffff"
-TEXT = "#1f2937"
-MUTED = "#6b7280"
+BG = "#0b0f14"
+CARD = "#141a22"
+CARD_HOVER = "#18202a"
+BORDER = "#232b36"
+TEXT = "#f1f5f9"
+MUTED = "#8b98a9"
 GREEN = "#22c55e"
-GREEN_DARK = "#16a34a"
+GREEN_DIM = "#14532d"
 RED = "#ef4444"
-GRAY = "#9ca3af"
-TRACK_OFF = "#d1d5db"
+RED_DIM = "#450a0a"
+TRACK_OFF = "#2b3440"
 
 
 def connect():
@@ -66,7 +67,7 @@ def do_login():
     if is_logged_in():
         return
     if not os.path.exists(BACKUP):
-        raise RuntimeError("Kein Backup gefunden - kann nicht wieder anmelden")
+        raise RuntimeError("Kein Backup gefunden")
     with open(BACKUP, encoding="utf-8") as f:
         rows = json.load(f)
     if not rows:
@@ -86,153 +87,127 @@ def do_login():
         con.close()
 
 
-class ToggleSwitch(tk.Canvas):
-    def __init__(self, parent, on_toggle, width=96, height=48):
-        super().__init__(parent, width=width, height=height,
-                         bg=CARD, highlightthickness=0, cursor="hand2")
-        self.on_toggle = on_toggle
-        self.w = width
-        self.h = height
-        self.state = False  # False = off (logged out)
-        self.animating = False
-        self.knob_x = 6  # current knob left
-        self.target_x = 6
-        self.bind("<Button-1>", self._click)
-        self._draw()
-
-    def set_state(self, state, animate=True):
-        self.state = bool(state)
-        self.target_x = (self.w - self.h + 6) if self.state else 6
-        if animate:
-            self._animate()
-        else:
-            self.knob_x = self.target_x
-            self._draw()
-
-    def _click(self, _event=None):
-        if self.animating:
-            return
-        self.on_toggle()
-
-    def _animate(self):
-        self.animating = True
-        step = 6 if self.knob_x < self.target_x else -6
-        self.knob_x += step
-        if (step > 0 and self.knob_x >= self.target_x) or (step < 0 and self.knob_x <= self.target_x):
-            self.knob_x = self.target_x
-            self.animating = False
-        self._draw()
-        if self.animating:
-            self.after(12, self._animate)
-
-    def _draw(self):
-        self.delete("all")
-        r = self.h // 2
-        # track
-        color = GREEN if self.state else TRACK_OFF
-        self.create_oval(0, 0, self.h, self.h, fill=color, outline=color)
-        self.create_oval(self.w - self.h, 0, self.w, self.h, fill=color, outline=color)
-        self.create_rectangle(r, 0, self.w - r, self.h, fill=color, outline=color)
-        # knob
-        k = self.h - 12
-        self.create_oval(self.knob_x, 6, self.knob_x + k, 6 + k,
-                         fill="#ffffff", outline="#e5e7eb", width=1)
-        # inner dot
-        cx = self.knob_x + k // 2
-        cy = 6 + k // 2
-        dot_color = GREEN_DARK if self.state else GRAY
-        self.create_oval(cx - 4, cy - 4, cx + 4, cy + 4, fill=dot_color, outline="")
-
-
-class App(tk.Tk):
+class App(ctk.CTk):
     def __init__(self):
-        super().__init__()
-        self.title("OpenCode Go Toggle")
-        self.geometry("440x300")
+        ctk.set_appearance_mode("dark")
+        super().__init__(fg_color=BG)
+        self.title("OpenCode Go")
+        self.geometry("480x360")
+        self.minsize(480, 360)
+        self.maxsize(480, 360)
         self.resizable(False, False)
-        self.configure(bg=BG)
 
-        # center window
         self.update_idletasks()
-        x = (self.winfo_screenwidth() - 440) // 2
-        y = (self.winfo_screenheight() - 300) // 2
-        self.geometry(f"440x300+{x}+{y}")
+        x = (self.winfo_screenwidth() - 480) // 2
+        y = (self.winfo_screenheight() - 360) // 2
+        self.geometry(f"480x360+{x}+{y}")
 
-        # header
-        header = tk.Frame(self, bg=BG)
-        header.pack(fill="x", padx=28, pady=(22, 4))
-        tk.Label(header, text="OpenCode Go", font=("Segoe UI", 20, "bold"),
-                 fg=TEXT, bg=BG).pack(anchor="w")
-        tk.Label(header, text="Konto-Umschalter", font=("Segoe UI", 11),
-                 fg=MUTED, bg=BG).pack(anchor="w")
+        # ---------- Header ----------
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=30, pady=(26, 0))
 
-        # card
-        card = tk.Frame(self, bg=CARD, bd=0, highlightthickness=1,
-                        highlightbackground="#e5e7eb")
-        card.pack(fill="x", padx=28, pady=14)
+        badge = ctk.CTkFrame(header, fg_color=CARD, corner_radius=999,
+                             border_width=1, border_color=BORDER)
+        badge.pack(anchor="w")
+        ctk.CTkLabel(badge, text="  OPENCODE  ", font=("Segoe UI", 10, "bold"),
+                     text_color=MUTED).pack(padx=6, pady=3)
 
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", padx=20, pady=18)
+        ctk.CTkLabel(header, text="Go-Zugang", font=("Segoe UI", 28, "bold"),
+                     text_color=TEXT).pack(anchor="w", pady=(10, 0))
+        ctk.CTkLabel(header, text="Schalte dein Abo für OpenCode sichtbar oder unsichtbar.",
+                     font=("Segoe UI", 12), text_color=MUTED).pack(anchor="w", pady=(2, 0))
 
-        left = tk.Frame(row, bg=CARD)
-        left.pack(side="left", fill="y")
-        self.status_title = tk.Label(left, text="Status", font=("Segoe UI", 10, "bold"),
-                                    fg=MUTED, bg=CARD)
-        self.status_title.pack(anchor="w")
-        self.status_text = tk.Label(left, text="", font=("Segoe UI", 13, "bold"),
-                                   fg=TEXT, bg=CARD)
-        self.status_text.pack(anchor="w", pady=(2, 0))
-        self.sub_text = tk.Label(left, text="", font=("Segoe UI", 9),
-                                 fg=MUTED, bg=CARD, wraplength=230, justify="left")
-        self.sub_text.pack(anchor="w", pady=(4, 0))
+        # ---------- Main card ----------
+        card = ctk.CTkFrame(self, fg_color=CARD, corner_radius=20,
+                            border_width=1, border_color=BORDER)
+        card.pack(fill="x", padx=30, pady=(20, 0))
 
-        self.switch = ToggleSwitch(row, self.toggle)
-        self.switch.pack(side="right", padx=(12, 0))
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(fill="x", padx=22, pady=22)
 
-        # footer info
-        self.info = tk.Label(self, text="", font=("Segoe UI", 9), fg=MUTED, bg=BG,
-                             wraplength=384, justify="center")
-        self.info.pack(pady=(6, 2))
+        left = ctk.CTkFrame(row, fg_color="transparent")
+        left.pack(side="left", fill="both", expand=True)
 
-        self.hint = tk.Label(self, text="", font=("Segoe UI", 8), fg="#9ca3af", bg=BG,
-                             wraplength=384, justify="center")
-        self.hint.pack(pady=(0, 14))
+        self.status_row = ctk.CTkFrame(left, fg_color="transparent")
+        self.status_row.pack(anchor="w")
+
+        self.dot = ctk.CTkLabel(self.status_row, text="●", font=("Segoe UI", 14),
+                                text_color=GREEN)
+        self.dot.pack(side="left")
+
+        self.status = ctk.CTkLabel(self.status_row, text="Angemeldet",
+                                   font=("Segoe UI", 17, "bold"), text_color=TEXT)
+        self.status.pack(side="left", padx=(6, 0))
+
+        self.subtitle = ctk.CTkLabel(left, text="", font=("Segoe UI", 11),
+                                     text_color=MUTED, justify="left", wraplength=250)
+        self.subtitle.pack(anchor="w", pady=(4, 0))
+
+        self.var = ctk.IntVar(value=0)
+        self.switch = ctk.CTkSwitch(
+            row, text="", variable=self.var, command=self.on_switch,
+            width=96, height=48, switch_width=84, switch_height=44,
+            corner_radius=22, border_width=0,
+            fg_color=TRACK_OFF, progress_color=GREEN,
+            button_color="#ffffff", button_hover_color="#f1f5f9",
+        )
+        self.switch.pack(side="right", padx=(10, 0))
+
+        # ---------- Footer info ----------
+        footer = ctk.CTkFrame(self, fg_color="transparent")
+        footer.pack(fill="x", padx=30, pady=(16, 0))
+
+        self.info = ctk.CTkLabel(footer, text="", font=("Segoe UI", 11),
+                                 text_color=MUTED, justify="left", anchor="w")
+        self.info.pack(anchor="w", fill="x")
+
+        self.hint = ctk.CTkLabel(self, text="", font=("Segoe UI", 10),
+                                 text_color="#5b6776", justify="center")
+        self.hint.pack(side="bottom", pady=(0, 18))
 
         self.refresh()
 
     def refresh(self):
         logged = is_logged_in()
-        self.switch.set_state(logged, animate=False)
+        self.var.set(1 if logged else 0)
         if logged:
-            self.status_text.config(text="Angemeldet", fg=GREEN_DARK)
-            self.sub_text.config(text="OpenCode weiß, dass du\nein Go-Abo hast.")
-            self.info.config(text="Go-Abo ist aktiv und sichtbar für OpenCode.")
-            self.hint.config(text="Zum dauerhaften Ausblenden OpenCode vorher schließen.")
+            self.dot.configure(text_color=GREEN)
+            self.status.configure(text="Angemeldet")
+            self.subtitle.configure(text="OpenCode weiß, dass du ein Go-Abo hast.")
+            self.info.configure(text="Dein Go-Abo ist aktiv und sichtbar.",
+                                text_color=MUTED)
+            self.hint.configure(text="Tipp: OpenCode vor dem Umschalten schließen")
         else:
-            self.status_text.config(text="Abgemeldet", fg=RED)
-            self.sub_text.config(text="OpenCode weiß nicht,\ndass du ein Go-Abo hast.")
-            self.info.config(text="Go-Abo ist für OpenCode unsichtbar.")
-            self.hint.config(text="Backup vorhanden – jederzeit wiederherstellbar.")
+            self.dot.configure(text_color=RED)
+            self.status.configure(text="Abgemeldet")
+            self.subtitle.configure(text="OpenCode weiß nicht, dass du ein Go-Abo hast.")
+            self.info.configure(text="Dein Go-Abo ist für OpenCode unsichtbar.",
+                                text_color=MUTED)
+            self.hint.configure(text="Backup gesichert – jederzeit wiederherstellbar")
 
-    def toggle(self):
-        self.switch.animating = True  # lock
-        self.info.config(text="Bitte warten …")
+    def on_switch(self):
+        desired_on = bool(self.var.get())
+        currently_on = is_logged_in()
+        if desired_on == currently_on:
+            return
+        self.switch.configure(state="disabled")
+        self.info.configure(text="Einen Moment …", text_color=MUTED)
         self.update_idletasks()
         try:
-            if is_logged_in():
-                do_logout()
-                messagebox.showinfo("Fertig",
-                                    "Abgemeldet. OpenCode weiß jetzt nicht mehr,\n"
-                                    "dass du ein Go-Abo hast.")
-            else:
+            if desired_on:
                 do_login()
-                messagebox.showinfo("Fertig",
-                                    "Wieder angemeldet. Dein Go-Abo ist wieder aktiv.")
+            else:
+                do_logout()
         except Exception as e:
-            messagebox.showerror("Fehler", str(e))
-        finally:
-            self.switch.animating = False
             self.refresh()
+            self.info.configure(text=str(e), text_color=RED)
+        else:
+            self.refresh()
+            self.info.configure(
+                text="Wiederhergestellt – Go-Abo ist aktiv." if desired_on
+                else "Abgemeldet – Go-Abo ist versteckt.", text_color=MUTED)
+        finally:
+            self.switch.configure(state="normal")
 
 
 if __name__ == "__main__":
