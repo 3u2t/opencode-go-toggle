@@ -1,5 +1,5 @@
 #define MyAppName "OpenCode Go Toggle"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "3u2t"
 #define MyAppExeName "OpenCode Go Toggle.exe"
 
