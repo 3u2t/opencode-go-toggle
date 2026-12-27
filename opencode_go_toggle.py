@@ -1,6 +1,9 @@
 import json
 import os
 import sqlite3
+import sys
+import tkinter as tk
+
 import customtkinter as ctk
 
 DB = os.path.expandvars(r"%USERPROFILE%\.local\share\opencode\opencode.db")
@@ -20,6 +23,11 @@ GREEN_DIM = "#14532d"
 RED = "#ef4444"
 RED_DIM = "#450a0a"
 TRACK_OFF = "#2b3440"
+
+
+def resource_path(name):
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, name)
 
 
 def connect():
@@ -165,10 +173,14 @@ class App(ctk.CTk):
                                  text_color="#5b6776", justify="center")
         self.hint.pack(side="bottom", pady=(0, 18))
 
+        self._icon_on = tk.PhotoImage(file=resource_path("app_on.png"))
+        self._icon_off = tk.PhotoImage(file=resource_path("app_off.png"))
+
         self.refresh()
 
     def refresh(self):
         logged = is_logged_in()
+        self.iconphoto(True, self._icon_on if logged else self._icon_off)
         self.var.set(1 if logged else 0)
         if logged:
             self.dot.configure(text_color=GREEN)
