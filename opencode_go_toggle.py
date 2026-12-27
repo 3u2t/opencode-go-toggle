@@ -1,6 +1,9 @@
+import ctypes
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tkinter as tk
 
@@ -28,6 +31,65 @@ TRACK_OFF = "#2b3440"
 def resource_path(name):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, name)
+
+
+def icon_dir():
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, "OpenCode Go Toggle", "icons")
+
+
+def sync_icons():
+    dst_dir = icon_dir()
+    try:
+        os.makedirs(dst_dir, exist_ok=True)
+        for name in ("app_on.ico", "app_off.ico"):
+            src = resource_path(name)
+            dst = os.path.join(dst_dir, name)
+            if not os.path.exists(dst) or os.path.getsize(src) != os.path.getsize(dst):
+                shutil.copyfile(src, dst)
+    except Exception:
+        pass
+
+
+def update_shortcut_icons(logged):
+    icon = os.path.join(icon_dir(), "app_on.ico" if logged else "app_off.ico")
+    if not os.path.exists(icon):
+        return
+    appdata = os.environ.get("APPDATA", "")
+    userprofile = os.environ.get("USERPROFILE", "")
+    shortcuts = [
+        os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs",
+                     "OpenCode Go Toggle.lnk"),
+        os.path.join(userprofile, "Desktop", "OpenCode Go Toggle.lnk"),
+    ]
+    existing = [p for p in shortcuts if os.path.exists(p)]
+    if not existing:
+        return
+    ps_paths = ",".join("'" + p.replace("'", "''") + "'" for p in existing)
+    ps_icon = "'" + icon.replace("'", "''") + "'"
+    script = (
+        "$ws = New-Object -ComObject WScript.Shell; "
+        f"foreach ($p in @({ps_paths})) {{ "
+        "$s = $ws.CreateShortcut($p); "
+        f"$s.IconLocation = {ps_icon} + ',0'; "
+        "$s.Save() }"
+    )
+    try:
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+             "-Command", script],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
+    try:
+        for p in existing:
+            ctypes.windll.shell32.SHChangeNotify(
+                0x00002000, 0x0005, ctypes.c_wchar_p(p), None
+            )
+    except Exception:
+        pass
 
 
 def connect():
@@ -175,12 +237,25 @@ class App(ctk.CTk):
 
         self._icon_on = tk.PhotoImage(file=resource_path("app_on.png"))
         self._icon_off = tk.PhotoImage(file=resource_path("app_off.png"))
+        sync_icons()
 
         self.refresh()
 
+    def _set_icon(self, logged):
+        icon_png = self._icon_on if logged else self._icon_off
+        try:
+            self.iconbitmap(resource_path("app_on.ico" if logged else "app_off.ico"))
+        except Exception:
+            pass
+        try:
+            self.iconphoto(True, icon_png)
+        except Exception:
+            pass
+        update_shortcut_icons(logged)
+
     def refresh(self):
         logged = is_logged_in()
-        self.iconphoto(True, self._icon_on if logged else self._icon_off)
+        self._set_icon(logged)
         self.var.set(1 if logged else 0)
         if logged:
             self.dot.configure(text_color=GREEN)
